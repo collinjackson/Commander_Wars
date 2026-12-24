@@ -815,6 +815,7 @@ set(Commander_Wars_SRCS
     ${COW_ROOT_DIR}/ai/dummyai.h ${COW_ROOT_DIR}/ai/dummyai.cpp
     ${COW_ROOT_DIR}/ai/capturebuildingselector.h ${COW_ROOT_DIR}/ai/capturebuildingselector.cpp
     ${COW_ROOT_DIR}/ai/aiprocesspipe.h ${COW_ROOT_DIR}/ai/aiprocesspipe.cpp
+    ${COW_ROOT_DIR}/bridge/aibridge.h ${COW_ROOT_DIR}/bridge/aibridge.cpp
     ${COW_ROOT_DIR}/ai/trainingdatagenerator.h ${COW_ROOT_DIR}/ai/trainingdatagenerator.cpp
     ${COW_ROOT_DIR}/ai/coordinatedai.cpp ${COW_ROOT_DIR}/ai/coordinatedai.h
     ${COW_ROOT_DIR}/ai/coordinator/coordinatorcommon.h

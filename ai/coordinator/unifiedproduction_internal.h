@@ -11,7 +11,7 @@
 #include <QFile>
 #include <QString>
 #include <QtGlobal>
-#include <QtLogging>
+#include <QtGlobal>
 
 #include <algorithm>
 #include <array>

@@ -59,7 +59,7 @@ SoundData::SoundData()
 
 AudioManager::AudioManager(bool noAudio, bool useAudioThread)
     : m_noAudio(noAudio)
-#ifdef GRAPHICSUPPORT
+#if defined(GRAPHICSUPPORT) && defined(AUDIOSUPPORT)
     , m_pollTimer(this)
 #endif
 {

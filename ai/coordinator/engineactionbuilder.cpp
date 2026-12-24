@@ -210,6 +210,8 @@ Coordinator::EngineActionBuildResult buildFirePayload(
 Coordinator::EngineActionBuildResult Coordinator::buildEngineAction(
     GameMap & map, Player & player, const PlannedAction & planned, std::optional<quint32> turnLuckNonce)
 {
+    // creedfish-fair: no luck peek. Never seed a planned shot's roll.
+    turnLuckNonce = std::nullopt;
     if (planned.actionId.isEmpty() || planned.path.empty())
     {
         return reject(EngineActionFailure::InvalidShape);

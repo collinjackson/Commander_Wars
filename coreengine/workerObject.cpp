@@ -1,3 +1,4 @@
+#include "bridge/aibridge.h"
 #include <QDirIterator>
 #include <QCoreApplication>
 
@@ -202,6 +203,10 @@ void WorkerObject::start()
     const QString func = "finalizeLoading";
     pInterpreter->doFunction(obj, func);
     pInterpreter->invalidateScriptEpoch();
+    if (AiBridge::enabled())
+    {
+        AiBridge::start();
+    }
     if(!Settings::getInstance()->getAiSlave())
     {
         if (pApp->getSlave())

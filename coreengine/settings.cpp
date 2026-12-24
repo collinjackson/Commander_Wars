@@ -1777,7 +1777,7 @@ void Settings::saveSettings()
                 }
                 settings.sync();
             }
-            QThread::sleep(std::chrono::milliseconds(100));
+            QThread::msleep(100);
         }
     }
 }

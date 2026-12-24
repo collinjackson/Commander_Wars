@@ -555,6 +555,11 @@ namespace Coordinator
 
     void DamageOracle::setLuckPeek(quint32 turnNonce, qint32 ownPlayerId)
     {
+        // creedfish-fair: no luck peek. Plan with average damage, like a bot that can't see its rolls.
+        (void)turnNonce;
+        (void)ownPlayerId;
+        clearLuckPeek();
+        return;
         if (m_luckPeekEnabled && m_turnLuckNonce == turnNonce && m_ownPlayerId == ownPlayerId)
         {
             return;

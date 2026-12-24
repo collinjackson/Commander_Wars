@@ -41,7 +41,7 @@ void CoGeneratorMenu::generateCo(const QString & modDir, const QString & coid)
     modPath.replace("\\", "/");
     while (modPath.startsWith("/"))
     {
-        modPath.removeFirst();
+        modPath.remove(0, 1);
     }
     QString filename = modPath + "scripts/cos/" + coid + ".js";
     QFile coFile(filename);
@@ -411,7 +411,7 @@ void CoGeneratorMenu::storeCoData(const QString & filename) const
     filepath.replace("\\", "/");
     while (filepath.startsWith("/"))
     {
-        filepath.removeFirst();
+        filepath.remove(0, 1);
     }
     QFile file(filepath);
     if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -427,7 +427,7 @@ void CoGeneratorMenu::loadCoData(const QString & filename)
     filepath.replace("\\", "/");
     while (filepath.startsWith("/"))
     {
-        filepath.removeFirst();
+        filepath.remove(0, 1);
     }
     QFile file(filepath);
     if (file.open(QIODevice::ReadOnly))

@@ -20,7 +20,7 @@
 #include <QEventLoop>
 #include <QThread>
 #include <QtDebug>
-#include <QtEnvironmentVariables>
+#include <QtGlobal>
 
 namespace Coordinator
 {

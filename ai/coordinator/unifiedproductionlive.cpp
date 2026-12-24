@@ -10,7 +10,7 @@
 #include "game/unit.h"
 #include "game/victoryrule.h"
 #include <QFile>
-#include <QtLogging>
+#include <QtGlobal>
 #include <algorithm>
 #include <chrono>
 #include <cmath>

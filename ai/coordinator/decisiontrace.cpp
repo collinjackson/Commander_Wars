@@ -10,7 +10,7 @@
 #include <QMutexLocker>
 #include <QStringList>
 #include <QtDebug>
-#include <QtEnvironmentVariables>
+#include <QtGlobal>
 
 #include "ai/coordinator/bundlevaluation.h"
 #include "ai/coordinator/ownershipschedule.h"
