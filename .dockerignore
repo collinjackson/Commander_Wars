@@ -1,0 +1,4 @@
+# The sealed build's context is the repository root (sealed/Dockerfile).
+.git
+/build*
+/out

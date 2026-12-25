@@ -132,8 +132,11 @@ Against two other bots (6 games each), B and C did no better than A.
 ## 6. Sealed build (`commander_wars stdio`, `sealed/`)
 
 `commander_wars stdio` speaks libaw-arena's sealed bot contract (`libaw-obs-v1` observations in on
-stdin, one strict action JSON line out on stdout). It needs the front end from `CREEDFISH_GLUE_LIB`
-(observation to position, legality, action to strict JSON), linked in at build time. In this mode:
+stdin, one strict action JSON line out on stdout). It needs the connector linked in at build time
+(`CREEDFISH_GLUE_LIB`): observation to position, legality, action to strict JSON. The connector is
+open source in libaw-arena,
+[`connectors/creedfish`](https://github.com/collinjackson/libaw-arena/tree/main/connectors/creedfish)
+(MIT OR Apache-2.0). In this mode:
 
 - stdout carries only replies; everything else goes to stderr.
 - The bridge runs with `CW_BRIDGE_KEEP=1` and `CW_BRIDGE_BATCH_BUILDS=1`.
@@ -144,11 +147,20 @@ stdin, one strict action JSON line out on stdout). It needs the front end from `
   22 ms, p99 24 s; without the backstop, 6 of 17,636 decisions took over 120 s).
 - Without `CREEDFISH_GLUE_LIB` the build is unchanged.
 
-`sealed/Dockerfile` builds it reproducibly:
+`sealed/Dockerfile` builds it reproducibly. To build it:
+
+    git clone -b creedfish-fair https://github.com/collinjackson/Commander_Wars && cd Commander_Wars
+    git submodule update --init 3rd_party/opennn
+    # put qtbase- and qtdeclarative-everywhere-src-6.8.3.tar.xz from download.qt.io in sealed/qt-src/
+    docker buildx build --target out --output type=local,dest=out -f sealed/Dockerfile .
+    sha256sum out/creedfish
+
+The stages:
 
 - **qt**: Debian 12 pinned by digest, packages from a dated snapshot.debian.org, Qt 6.8.3 (qtbase,
   qtdeclarative) built static from sha256-checked tarballs (`build-qt-static.sh`).
-- **glue**: the front end, a Rust static library, built `--locked` with remapped paths.
+- **glue**: the connector, a Rust static library, fetched from libaw-arena at a pinned commit and
+  built `--locked` with remapped paths.
 - **bot**: Commander Wars with `AUDIOSUPPORT=OFF UPDATESUPPORT=OFF SCRIPTSOURCESUPPORT=OFF` (as tested), linked against the
   static Qt, libstdc++ and libgcc. A stub `libGL.a` (`gl-stub.sh`) stands in for libGL, which the
   headless bot never calls. Paths are remapped, timestamps fixed (rcc file times, Qt's mime database
