@@ -150,10 +150,15 @@ open source in libaw-arena,
 `sealed/Dockerfile` builds it reproducibly. To build it:
 
     git clone -b creedfish-fair https://github.com/collinjackson/Commander_Wars && cd Commander_Wars
+    git checkout 2ca9cae02a17227e6e362b4498aee0c23b7fd6ad
     git submodule update --init 3rd_party/opennn
     # put qtbase- and qtdeclarative-everywhere-src-6.8.3.tar.xz from download.qt.io in sealed/qt-src/
     docker buildx build --target out --output type=local,dest=out -f sealed/Dockerfile .
     sha256sum out/creedfish
+
+It should print `d4c954c093a1221b8239b92c7fd3e60170492e70d6c7a608a917418b6d31a241`: the binary sealed in
+Creedfish's verified bundle (libaw-arena bots.json, commitment `sha256:355692e8…`), built from commit
+`2ca9cae0`, the commit its registry entry names. Later commits on this branch change only this file.
 
 The stages:
 
