@@ -21,11 +21,9 @@ RUN /src/build-qt-static.sh /src/qt /opt/qt-static "$(nproc)" && rm -rf /src/qt/
 # The connector (libaw-arena connectors/creedfish: observation -> position, legality by libaw,
 # action -> strict JSON), a Rust static library, from libaw-arena at a pinned commit.
 FROM --platform=linux/amd64 rust@sha256:47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a AS glue
-ARG ARENA_REPO=https://github.com/collinjackson/libaw-arena
-ARG ARENA_REV=cd1236a5da723e88a7068c00db160c44c516a806
+# A git source pinned by its full commit id (the image has no git; BuildKit fetches it).
+ADD https://github.com/collinjackson/libaw-arena.git#cd1236a5da723e88a7068c00db160c44c516a806:connectors/creedfish /arena/connectors/creedfish
 ENV CARGO_HOME=/cargo SOURCE_DATE_EPOCH=1766534400
-RUN git init -q /arena && git -C /arena fetch -q --depth 1 "$ARENA_REPO" "$ARENA_REV" \
- && git -C /arena checkout -q FETCH_HEAD && test "$(git -C /arena rev-parse HEAD)" = "$ARENA_REV"
 WORKDIR /arena/connectors/creedfish
 RUN RUSTFLAGS="--remap-path-prefix=/arena=/build --remap-path-prefix=/cargo=/cargo-home" \
     cargo build --release --locked && sha256sum target/release/libcreedfish_glue.a
