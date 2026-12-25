@@ -6,6 +6,8 @@
 #include "ai/coordinator/townnativebindings.h"
 #include "ai/coordinator/unifiedproduction.h"
 #include <QString>
+#include <QByteArray>
+#include <QtGlobal>
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -29,7 +31,21 @@ namespace Coordinator
     // Exact game rules and search work budgets.
     inline constexpr MilliFunds UNIFIED_NEUTRAL_PROPERTY_INCOME = 1'000'000;
     inline constexpr std::int64_t UNIFIED_SEARCH_WORK_BUDGET = 240'000'000;
-    inline constexpr std::int64_t UNIFIED_FULL_SEARCH_WORK_BUDGET = 1'000'000'000;
+    // creedfish-fair: CREEDFISH_WORK_SCALE (default 1) scales the whole-turn search budget, for slower
+    // machines. The budget counts work, not time, so a scaled run is still deterministic.
+    inline double creedfishWorkScale()
+    {
+        const QByteArray v = qgetenv("CREEDFISH_WORK_SCALE");
+        bool ok = false;
+        const double s = v.toDouble(&ok);
+        return ok && s > 0.0 ? s : 1.0;
+    }
+    // A function, read on first use (not at static init), so `commander_wars stdio` can set its default.
+    inline std::int64_t UNIFIED_FULL_SEARCH_WORK_BUDGET()
+    {
+        static const std::int64_t budget = static_cast<std::int64_t>(1'000'000'000.0 * creedfishWorkScale());
+        return budget;
+    }
     inline constexpr std::int64_t UNIFIED_SEARCH_WORK_PER_ACTOR = 40'000'000;
     inline constexpr std::int64_t UNIFIED_FINAL_REPLAY_WORK_FLOOR = 2'000'000;
     inline constexpr std::int32_t UNIFIED_STOCK_TUNE_ROUNDS = 40;

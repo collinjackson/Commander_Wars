@@ -26,6 +26,16 @@ class Settings final : public QObject
 {
     Q_OBJECT
 public:
+    /**
+     * creedfish-fair: true in the sealed bot (`commander_wars stdio`, which sets CW_BRIDGE_SEALED). The
+     * sandbox has no writable filesystem, so settings, user data, base dirs and the console log are
+     * never written.
+     */
+    static bool sealedNoWrites()
+    {
+        static const bool noWrites = qEnvironmentVariableIsSet("CW_BRIDGE_SEALED");
+        return noWrites;
+    }
     static const char* const DEFAULT_AUDIODEVICE;
 
 private:

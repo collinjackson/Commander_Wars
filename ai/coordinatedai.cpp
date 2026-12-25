@@ -2,6 +2,64 @@
 #include "ai/coordinator/combatmilestone.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+
+namespace
+{
+    // creedfish-fair: CREEDFISH_BUILD_DEADLINE_MS, a wall-clock backstop for one build decision. After that
+    // long the watchdog sets Coordinator::g_creedfishPastDeadline, production's work meters refuse every
+    // charge and the searches return what they have. Off (0) by default; the sealed build sets 90000.
+    class BuildDeadline final
+    {
+    public:
+        explicit BuildDeadline(qint64 ms)
+        {
+            Coordinator::g_creedfishPastDeadline.store(false, std::memory_order_relaxed);
+            if (ms > 0)
+            {
+                m_thread = std::thread([this, ms]() {
+                    std::unique_lock<std::mutex> lock(m_mutex);
+                    if (!m_cv.wait_for(lock, std::chrono::milliseconds(ms), [this]() { return m_done; }))
+                    {
+                        Coordinator::g_creedfishPastDeadline.store(true, std::memory_order_relaxed);
+                        m_fired = true;
+                    }
+                });
+            }
+        }
+        ~BuildDeadline() { stop(); }
+        // Stops the watchdog and clears the flag; true if it fired.
+        bool stop()
+        {
+            if (m_thread.joinable())
+            {
+                {
+                    std::lock_guard<std::mutex> lock(m_mutex);
+                    m_done = true;
+                }
+                m_cv.notify_all();
+                m_thread.join();
+            }
+            Coordinator::g_creedfishPastDeadline.store(false, std::memory_order_relaxed);
+            return m_fired;
+        }
+    private:
+        std::mutex m_mutex;
+        std::condition_variable m_cv;
+        bool m_done{false};
+        bool m_fired{false};
+        std::thread m_thread;
+    };
+
+    qint64 buildDeadlineMs()
+    {
+        static const qint64 ms = qEnvironmentVariable("CREEDFISH_BUILD_DEADLINE_MS").toLongLong();
+        return ms;
+    }
+}
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -751,7 +809,17 @@ std::int64_t & CoordinatedAi::ensureTurnWorkPool(bool * freshlySeededOut)
     if (fresh)
     {
         m_turnWorkDay = curDay;
-        m_turnWorkRemaining = Coordinator::UNIFIED_FULL_SEARCH_WORK_BUDGET;
+        m_turnWorkRemaining = Coordinator::UNIFIED_FULL_SEARCH_WORK_BUDGET();
+        // creedfish-fair: CREEDFISH_PROD_RESERVE (a fraction, default 0) of the turn's work is kept for
+        // the day's production, which otherwise gets what the team search leaves.
+        {
+            bool ok = false;
+            const double f = qgetenv("CREEDFISH_PROD_RESERVE").toDouble(&ok);
+            m_prodWorkReserve = ok && f > 0.0 && f < 1.0
+                ? static_cast<std::int64_t>(static_cast<double>(m_turnWorkRemaining) * f)
+                : 0;
+            m_turnWorkRemaining -= m_prodWorkReserve;
+        }
         m_enemyProdCache.clear();
         invalidateActionCaches();
     }
@@ -2436,6 +2504,8 @@ bool CoordinatedAi::buildUnits(spQmlVectorBuilding & pBuildings, spQmlVectorUnit
             {
                 profStart = ProfileClock::now();
             }
+            const auto buildStart = ProfileClock::now();
+            BuildDeadline deadline(buildDeadlineMs());
             const auto liveKnowledge = Coordinator::BattlefieldKnowledge::capture(*m_pMap, *m_pPlayer);
             updateStealthMemory(liveKnowledge);
             const auto liveProperties = Coordinator::buildPropertyEconomics(*m_pMap, liveKnowledge);
@@ -2448,15 +2518,29 @@ bool CoordinatedAi::buildUnits(spQmlVectorBuilding & pBuildings, spQmlVectorUnit
             }
             const auto rememberedStealth = rememberedStealthEnemies();
             std::int64_t & turnWork = ensureTurnWorkPool();
+            turnWork += m_prodWorkReserve;   // creedfish-fair: CREEDFISH_PROD_RESERVE
+            m_prodWorkReserve = 0;
             const std::int64_t prodAllowanceBefore = turnWork;
             // Reserve half of turnWork for own planBuilds so enemy rollouts cannot starve it.
-            const std::int64_t modelShare = turnWork / 2;
+            std::int64_t modelShare = turnWork / 2;
+            // creedfish-fair: CREEDFISH_MODEL_WORK caps the model's share (work units), since building the model
+            // (enemy rollouts) takes most of a build decision's time.
+            {
+                bool okCap = false;
+                const qint64 cap = qEnvironmentVariable("CREEDFISH_MODEL_WORK").toLongLong(&okCap);
+                if (okCap && cap > 0)
+                {
+                    modelShare = std::min<std::int64_t>(modelShare, cap);
+                }
+            }
             std::int64_t modelWork = modelShare;
+            const auto modelStart = ProfileClock::now();
             const auto model = Coordinator::buildLiveUnifiedProductionModel(
                 *m_pMap, *m_pPlayer, liveKnowledge, m_mobilityFields, liveOracle, liveProperties, m_propertyStock, false,
                 rememberedStealth, &modelWork, &m_enemyProdCache);
             const std::int64_t modelUsed = std::max<std::int64_t>(0, modelShare - std::max<std::int64_t>(0, modelWork));
             turnWork = std::max<std::int64_t>(0, turnWork - modelUsed);
+            const long long modelMs = std::chrono::duration_cast<std::chrono::milliseconds>(ProfileClock::now() - modelStart).count();
             if (profileEnabled)
             {
                 const auto now = ProfileClock::now();
@@ -2470,6 +2554,26 @@ bool CoordinatedAi::buildUnits(spQmlVectorBuilding & pBuildings, spQmlVectorUnit
             });
             profPlanMs = std::chrono::duration_cast<std::chrono::nanoseconds>(ProfileClock::now() - planStart).count() /
                 PROFILE_NS_TO_MS;
+            if (deadline.stop())
+            {
+                // creedfish-fair: past the deadline the searches stopped early. If that left no orders, plan
+                // again on the model that was built, with a small work budget (a few seconds at most).
+                std::int64_t fallbackWork = 500'000;
+                Coordinator::ProductionPlan quick;
+                Coordinator::runOffMainThreadWithUiPump([&]() {
+                    quick = model.planBuilds(openSites, Coordinator::toMilliFunds(currentFunds), {}, &fallbackWork);
+                });
+                const bool useQuick = plan.orders.empty() && !quick.orders.empty();
+                fprintf(stderr, "[creedfish-deadline] fired day=%d player=%d ms=%lld orders=%d quick_orders=%d used=%s\n",
+                        currentDay, m_pPlayer->getPlayerID(),
+                        static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(ProfileClock::now() - buildStart).count()),
+                        static_cast<int>(plan.orders.size()), static_cast<int>(quick.orders.size()), useQuick ? "quick" : "plan");
+                fflush(stderr);
+                if (useQuick)
+                {
+                    plan = std::move(quick);
+                }
+            }
             if (profileEnabled)
             {
                 appendProfileLine(
@@ -2480,6 +2584,28 @@ bool CoordinatedAi::buildUnits(spQmlVectorBuilding & pBuildings, spQmlVectorUnit
                         .arg(profPlanMs, 0, 'f', 1));
             }
             m_unifiedBuildQueue = plan.orders;
+            if (qEnvironmentVariableIntValue("CREEDFISH_PROD_LOG") == 1)
+            {
+                // creedfish-fair: one line a production plan (stderr), to study how much it saves.
+                fprintf(stderr, "[creedfish-prod] day=%d player=%d funds=%d sites=%d orders=%d spent=%lld remaining=%lld save=%d exhausted=%d work=%lld allowance=%lld model_work=%lld model_ms=%lld plan_ms=%.0f total_ms=%.0f\n",
+                        currentDay, m_pPlayer->getPlayerID(), currentFunds, static_cast<int>(openSites.size()),
+                        static_cast<int>(plan.orders.size()), static_cast<long long>(plan.spentFunds / 1000),
+                        static_cast<long long>(plan.remainingFunds / 1000), plan.choseSave ? 1 : 0, plan.budgetExhausted ? 1 : 0,
+                        static_cast<long long>(plan.workUsed), static_cast<long long>(prodAllowanceBefore),
+                        static_cast<long long>(modelUsed), modelMs, profPlanMs,
+                        std::chrono::duration_cast<std::chrono::milliseconds>(ProfileClock::now() - buildStart).count() * 1.0);
+                for (const auto & ord : plan.orders)
+                {
+                    fprintf(stderr, "[creedfish-prod]   order %s at %d,%d cost=%lld utility=%lld capper=%lld combat=%lld arrival=%d\n",
+                            ord.unitId.toUtf8().constData(), ord.tile.x, ord.tile.y, static_cast<long long>(ord.cost / 1000),
+                            static_cast<long long>(ord.utility / 1000), static_cast<long long>(ord.capperGain / 1000),
+                            static_cast<long long>(ord.combatGain / 1000), ord.arrivalTurns);
+                }
+                fprintf(stderr, "[creedfish-prod]   saveOnly=%lld today=%lld tomorrow=%lld total=%lld\n",
+                        static_cast<long long>(plan.saveOnlyValue / 1000), static_cast<long long>(plan.todayUtility / 1000),
+                        static_cast<long long>(plan.tomorrowUtility / 1000), static_cast<long long>(plan.totalValue / 1000));
+                fflush(stderr);
+            }
             runProductionHumanAuditIfEnabled(
                 model, plan, openSites, Coordinator::toMilliFunds(currentFunds),
                 m_pMap->getCurrentDay(), m_pPlayer->getPlayerID());
@@ -5028,7 +5154,7 @@ CoordinatedAi::CoachPlanSnapshot CoordinatedAi::computeCoachSnapshot(
                 m_pMap != nullptr && pPlayer == m_pPlayer && m_turnWorkDay == m_pMap->getCurrentDay();
             std::int64_t snapProdWork = sameTurnBudget
                 ? std::max<std::int64_t>(0, m_turnWorkRemaining)
-                : Coordinator::UNIFIED_FULL_SEARCH_WORK_BUDGET;
+                : Coordinator::UNIFIED_FULL_SEARCH_WORK_BUDGET();
             if (snapProdWork > 0)
             {
                 const auto model = Coordinator::buildLiveUnifiedProductionModel(

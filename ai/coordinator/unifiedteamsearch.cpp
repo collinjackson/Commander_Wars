@@ -4093,7 +4093,7 @@ namespace Coordinator
                 {
                     const auto & cand = actor.candidates[static_cast<std::size_t>(ci)];
                     trial[ai] = ci;
-                    work = UNIFIED_FULL_SEARCH_WORK_BUDGET;
+                    work = UNIFIED_FULL_SEARCH_WORK_BUDGET();
                     capture = TileSweepForwardCapture{};
                     const UnifiedTeamScore sc = evaluator.evaluate(
                         trial, nullptr, nullptr, out.bestFireOrders, out.bestFireOrders.empty());
@@ -4441,7 +4441,7 @@ namespace Coordinator
         {
             TileSweepForwardCapture cap;
             setTileSweepForwardCapture(&cap);
-            work = UNIFIED_FULL_SEARCH_WORK_BUDGET;
+            work = UNIFIED_FULL_SEARCH_WORK_BUDGET();
             const UnifiedTeamScore sc = evaluator.evaluate(team, nullptr, nullptr, fireOrders, useDefaultFireOrders);
             setTileSweepForwardCapture(nullptr);
             return formatAuditScoreJson(sc, cap);

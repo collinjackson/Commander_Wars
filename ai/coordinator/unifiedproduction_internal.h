@@ -843,7 +843,7 @@ namespace Coordinator
 
         bool charge(std::int64_t cost = 1) const noexcept
         {
-            if (cost > limit - used)
+            if (cost > limit - used || creedfishPastDeadline())
             {
                 used = limit;
                 exhausted = true;

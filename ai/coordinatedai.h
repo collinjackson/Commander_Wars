@@ -246,6 +246,8 @@ private:
     qint32 m_planDay{UNBUILT_DAY};
     qint32 m_turnWorkDay{UNBUILT_DAY};
     std::int64_t m_turnWorkRemaining{0};
+    // creedfish-fair: the part of the turn's work held back for production (CREEDFISH_PROD_RESERVE).
+    std::int64_t m_prodWorkReserve{0};
     qint32 m_turnLuckDay{UNBUILT_DAY};
     quint32 m_turnLuckNonce{0};
     bool m_directUnifiedTurnActive{false};

@@ -763,7 +763,7 @@ void Settings::setUserPath(const QString newUserPath)
         }
         m_userPath = folder;
     }
-    if (!m_userPath.isEmpty() && 
+    if (!sealedNoWrites() && !m_userPath.isEmpty() &&
         !QDir().exists(m_userPath) && 
         !QDir().mkpath(m_userPath))
     {
@@ -1747,6 +1747,10 @@ void Settings::resetSettings()
 
 void Settings::saveSettings()
 {
+    if (sealedNoWrites())
+    {
+        return;
+    }
     if (m_customSettingsLoaded)
     {
         CONSOLE_PRINT("Settings::saveSettings()", GameConsole::eDEBUG);

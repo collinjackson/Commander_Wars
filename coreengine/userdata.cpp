@@ -72,6 +72,10 @@ void Userdata::addCredtis(const qint32 credtis)
 
 void Userdata::storeUser()
 {
+    if (Settings::sealedNoWrites())
+    {
+        return;
+    }
     Mainapp* pApp = Mainapp::getInstance();
     if (!pApp->getSlave())
     {

@@ -107,6 +107,11 @@ namespace Coordinator
                 outInput.horizonTurns = turnLimitMaxHorizon;
             else
                 outInput.horizonTurns = UNIFIED_PROD_DEFAULT_HORIZON;
+            // creedfish-fair: CREEDFISH_PROD_HORIZON caps the production look-ahead (days), the main cost
+            // of a build decision, for slower machines. Deterministic, like the work budget.
+            const std::int32_t horizonCap = qEnvironmentVariableIntValue("CREEDFISH_PROD_HORIZON");
+            if (horizonCap > 0)
+                outInput.horizonTurns = std::min(outInput.horizonTurns, std::max<std::int32_t>(2, horizonCap));
         }
 
         ProductionEnemyUnit makeProjectedEnemyUnit(

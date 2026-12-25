@@ -71,3 +71,111 @@ Build:
     ninja commander_wars
 
 Run it as `CW_BRIDGE=1 QT_QPA_PLATFORM=offscreen ./commander_wars --noUi --noAudio --mods mods/awds_unit`.
+
+## 4. One AI per game (`CW_BRIDGE_KEEP=1`)
+
+By default the bridge loads every position into a fresh map with a fresh AI. Creedfish plans a whole
+turn at once, so a fresh AI re-ran that plan for every single action, and the replans used up the
+turn's work pool before the build phase. With `CW_BRIDGE_KEEP=1` and a `"game"` key in the position:
+
+- The bridge keeps the map and one AI per player for the whole game.
+- Each new position is synced into the live map: building owners, day, funds, power meters, weather,
+  and units, matched by `uid`, then by tile, type and owner; new units are spawned, gone ones removed,
+  cargo reloaded.
+- So Creedfish keeps its turn plan, its build queue and its memory between actions, as it does in a
+  normal Commander Wars game.
+
+## 5. Work and time knobs (environment, all off by default)
+
+Creedfish's search is bounded by work units, not wall-clock time, so a game replays identically on
+any machine. These knobs change the bounds and keep that property:
+
+- `CREEDFISH_WORK_SCALE` (default 1): scales the per-turn work pool (`UNIFIED_FULL_SEARCH_WORK_BUDGET`).
+- `CREEDFISH_PROD_HORIZON`: caps the production model's lookahead in turns (default 10; at least 2).
+  Building the production model takes most of a build decision's time, and its cost grows with the
+  horizon.
+- `CREEDFISH_MODEL_WORK`: caps the work units the production model may use.
+- `CREEDFISH_PROD_RESERVE` (a fraction): holds back part of the turn's pool for production.
+- `CREEDFISH_GREEDY_ON_EXHAUST=1`: when the exact build search runs out of work, merge the greedy
+  fallback's orders instead of returning a partial plan.
+- `CREEDFISH_BUILD_DEADLINE_MS` (off by default; 90000 in `stdio` mode): a wall-clock backstop for one
+  build decision. When it runs out, production's work meters refuse every further charge, so the
+  searches return what they have; if that is no orders, it plans again on the model already built with
+  a small work budget (500k units). Each time it fires it prints `[creedfish-deadline] fired ...` to
+  stderr. **This makes that decision depend on the machine's speed**, so it can differ between runs
+  on different hardware or under load. Parts of building the production model are not metered at all
+  and still run to the end, so the backstop shortens a slow decision without bounding it exactly.
+- `CREEDFISH_PROD_LOG=1`: one stderr line a production plan (funds, orders, saved, work, times) and one a
+  build order (unit, tile, utility).
+
+What the knobs buy, measured on 2 vCPUs a bot (2026-12-24/25, Andy mirror, 30 days, 5 maps with both
+seats, 90 s backstop on throughout):
+
+| Variant | Head to head vs A (same 10 starts) | Backstop fired |
+|---|---|---|
+| A: scale 0.1, horizon 8 | A against itself: 6-3 for the same seat role | 1.7% of plans |
+| B: scale 0.4 | 2-8 | 3.3% |
+| C: scale 1.0 | 2-8 (7 of 10 games move for move the same as B) | 3.9% |
+| D: horizon 10 | 2-8 | 2.4% |
+| E: `COW_DISABLE_DIRTY_DESCENT` | 3-7 | 2.4% |
+
+Against two other bots (6 games each), B and C did no better than A.
+
+- Above scale 0.4 the extra work is not used: the movement and attack search converges first, so B
+  and C played the same games. Production does take more work, and the backstop cuts it.
+- The same-start head-to-heads show no variant beating A, but they are not evidence that A is
+  better: A against itself split the same lopsided way by seat. Ten paired games resolve only
+  differences of about 30 points of win rate.
+- So the `stdio` defaults stay at scale 0.1 and horizon 8, the cheapest setting measured.
+
+## 6. Sealed build (`commander_wars stdio`, `sealed/`)
+
+`commander_wars stdio` speaks libaw-arena's sealed bot contract (`libaw-obs-v1` observations in on
+stdin, one strict action JSON line out on stdout). It needs the front end from `CREEDFISH_GLUE_LIB`
+(observation to position, legality, action to strict JSON), linked in at build time. In this mode:
+
+- stdout carries only replies; everything else goes to stderr.
+- The bridge runs with `CW_BRIDGE_KEEP=1` and `CW_BRIDGE_BATCH_BUILDS=1`.
+- Nothing is written to disk: no settings file, user data, base directories or console log
+  (`Settings::sealedNoWrites`), and the news download, the one network request at start-up, is skipped.
+- Unless set in the environment: `CREEDFISH_WORK_SCALE=0.1`, `CREEDFISH_PROD_HORIZON=8`,
+  `CREEDFISH_BUILD_DEADLINE_MS=90000`, `COW_UNIFIED_THREADS=2` (measured on 2 vCPUs: median decision
+  22 ms, p99 24 s; without the backstop, 6 of 17,636 decisions took over 120 s).
+- Without `CREEDFISH_GLUE_LIB` the build is unchanged.
+
+`sealed/Dockerfile` builds it reproducibly:
+
+- **qt**: Debian 12 pinned by digest, packages from a dated snapshot.debian.org, Qt 6.8.3 (qtbase,
+  qtdeclarative) built static from sha256-checked tarballs (`build-qt-static.sh`).
+- **glue**: the front end, a Rust static library, built `--locked` with remapped paths.
+- **bot**: Commander Wars with `AUDIOSUPPORT=OFF UPDATESUPPORT=OFF SCRIPTSOURCESUPPORT=OFF` (as tested), linked against the
+  static Qt, libstdc++ and libgcc. A stub `libGL.a` (`gl-stub.sh`) stands in for libGL, which the
+  headless bot never calls. Paths are remapped, timestamps fixed (rcc file times, Qt's mime database
+  compressed with `gzip -n`), and there are no build ids.
+
+Two builds from scratch (no cache) gave the same bytes. The binary needs only libc, libm and the
+loader (the build checks its `NEEDED` list), which the sandbox's distroless root provides.
+
+## 7. Known weakness: banked funds
+
+Measured over 1,098 production plans (1v1 and 2v2, settings as in `stdio` mode), production often
+leaves funds unspent with factories open. This is the model's choice, not a bug in these changes:
+
+- It values combat units far below capturers: a Tank (7k) at 0-1k of utility, a Piperunner (20k) at
+  about 1k, against 6-13k for an Infantry that can reach a property.
+- So on days with nothing to capture, saving wins: 62 plans (6%) saved everything, and many more kept
+  15-55k with factories open. It then spends in bursts on expensive units (Piperunner, Md Tank,
+  Battleship).
+- In 2v2 Creedfish teams ended day 20 with about 60-70% of a search bot team's army value.
+- At work scale 0.1, 142 plans (13%) also ran out of work units.
+
+Against a stronger bot this shows from the first days. In two losses (maps 61748 and 80184), Creedfish had
+more properties on day 4 but by day 7 had 9-15k of army against 25-26k. Over 260 plans of one variant,
+it held on average 6k of 12k funds through day 8 and 21k of 36k after that. Early plans buy Infantry
+for captures. A Mech, Recon or Tank gets a combat value of 0-1.3k until contact, so the rest is
+saved, then spent at once on a Mega Tank. The funds and CO (Andy mirror) it plans with match the
+referee's. The backstop cut 1.7% of plans, and 1-2% of
+plans ended with no orders while funds were available. About 3% of Commander Wars' moves are not
+legal in AWBW (movement costs differ) and are cut to the nearest legal tile.
+
+This branch leaves Creed's valuation as it is.

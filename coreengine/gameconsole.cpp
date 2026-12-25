@@ -667,7 +667,7 @@ void GameConsole::messageOutput(QtMsgType type, const QMessageLogContext &contex
         m_messageLogging = true;
         static QFile file;
         static QTextStream stream(&file);
-        if (!file.isOpen())
+        if (!file.isOpen() && !Settings::sealedNoWrites())
         {
             QString date = QDateTime::currentDateTime().toString("dd-MM-yyyy-hh-mm-ss");
             if (Settings::getInstance()->getServer())

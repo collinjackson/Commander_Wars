@@ -830,6 +830,10 @@ QString Mainapp::qsTr(const char* const text)
 
 void Mainapp::createBaseDirs()
 {
+    if (Settings::sealedNoWrites())
+    {
+        return;
+    }
     QString userPath = Settings::getInstance()->getUserPath();
     CONSOLE_PRINT("Creating base dirs in " + userPath, GameConsole::eDEBUG);
     if (!userPath.isEmpty())

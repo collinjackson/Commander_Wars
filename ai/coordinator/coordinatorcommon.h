@@ -18,6 +18,15 @@ namespace Coordinator
     inline constexpr double UNSET_REAL_HP = -1.0;
     constexpr char SILO_ROCKET_BUILDING_ID[] = "SILO_ROCKET";
 
+    // creedfish-fair: set by CoordinatedAi's build-decision watchdog (CREEDFISH_BUILD_DEADLINE_MS) when a
+    // build decision runs past its wall-clock limit. Production's work meters then refuse every charge,
+    // so the searches stop as if out of work. This makes such a decision depend on machine speed.
+    inline std::atomic<bool> g_creedfishPastDeadline{false};
+    inline bool creedfishPastDeadline() noexcept
+    {
+        return g_creedfishPastDeadline.load(std::memory_order_relaxed);
+    }
+
     struct TilePoint
     {
         std::int32_t x;

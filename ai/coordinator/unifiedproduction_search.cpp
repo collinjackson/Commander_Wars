@@ -2579,7 +2579,7 @@ namespace Coordinator
             bool chargeOneEval() noexcept
             {
                 const auto cost = elementaryProdEvalCost(Access::input(mdl));
-                if (cost > workBudget - workUsed)
+                if (cost > workBudget - workUsed || creedfishPastDeadline())
                     return false;
                 workUsed += cost;
                 return true;
@@ -7754,9 +7754,10 @@ namespace Coordinator
         deductEffWork(result.workUsed);
         if (result.budgetExhausted)
         {
-            qWarning("UnifiedProductionModel::planBuilds exhausted work budget (openSites=%zu, spendable=%lld, workUsed=%lld)",
+            qWarning("UnifiedProductionModel::planBuilds exhausted work budget (openSites=%zu, spendable=%lld, workUsed=%lld, budget=%lld, orders=%zu, remaining=%lld, save=%d)",
                      openSiteIndices.size(), static_cast<long long>(spendableFunds),
-                     static_cast<long long>(result.workUsed));
+                     static_cast<long long>(result.workUsed), static_cast<long long>(effWorkBudget),
+                     result.orders.size(), static_cast<long long>(result.remainingFunds), result.choseSave ? 1 : 0);
         }
         return result;
     }
@@ -9409,8 +9410,13 @@ namespace Coordinator
         bool missingPlanBudget = false;
         const std::int64_t totalPlanBudget =
             resolveCallerProdWorkBudget(m_input, nullptr, workBudgetOverride, missingPlanBudget);
+        // creedfish-fair (CREEDFISH_GREEDY_ON_EXHAUST=1): out of budget before the exact search, still
+        // keep the greedy plan found above, as the normal exit does, instead of saving every fund.
+        const bool keepGreedy = qEnvironmentVariableIntValue("CREEDFISH_GREEDY_ON_EXHAUST") == 1;
         if (missingPlanBudget || totalPlanBudget <= 0)
         {
+            if (keepGreedy)
+                mergePlanByValue(best, greedyFallback);
             best.budgetExhausted = true;
             best.exactSinglePassMinBudget = std::numeric_limits<std::int64_t>::max();
             return;
@@ -9419,6 +9425,8 @@ namespace Coordinator
         std::int64_t remPlanBudget = std::max<std::int64_t>(0, totalPlanBudget - initialWorkUsed);
         if (remPlanBudget <= 0)
         {
+            if (keepGreedy)
+                mergePlanByValue(best, greedyFallback);
             best.budgetExhausted = true;
             best.exactSinglePassMinBudget = std::numeric_limits<std::int64_t>::max();
             return;

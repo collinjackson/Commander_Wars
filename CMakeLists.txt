@@ -94,7 +94,7 @@ if (GRAPHICSUPPORT)
     find_package(Qt6 COMPONENTS OpenGL REQUIRED)
 endif()
 
-if(NOT "${CMAKE_SYSTEM_NAME}" STREQUAL "Android")
+if(NOT "${CMAKE_SYSTEM_NAME}" STREQUAL "Android" AND NOT CREEDFISH_GLUE_LIB)
     find_package(Qt6 COMPONENTS LinguistTools REQUIRED)
 endif()
 # Retrieve the absolute path to qmake and then use that path to find
@@ -237,6 +237,14 @@ qt_add_executable(${PROJECT_NAME} MANUAL_FINALIZATION
     ${${PROJECT_NAME}_AUDIO_SRCS}
     ${WIN_ICON}
 )
+
+# creedfish-fair: the sealed front end (a static library with the C entry points cfg_decide and
+# cfg_free, see bridge/aibridge.cpp), which turns `commander_wars stdio` into an Arena `bot stdio` bot.
+set(CREEDFISH_GLUE_LIB "" CACHE FILEPATH "creedfish-fair: static library with cfg_decide/cfg_free for `stdio` mode")
+if (CREEDFISH_GLUE_LIB)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE CREEDFISH_SEALED)
+    target_link_libraries(${PROJECT_NAME} PRIVATE ${CREEDFISH_GLUE_LIB} dl)
+endif()
 
 if (COW_CREEDFISH_COACH)
     target_compile_definitions(${PROJECT_NAME} PRIVATE COW_CREEDFISH_COACH)
@@ -1223,7 +1231,8 @@ qt_finalize_target(${PROJECT_NAME})
 ##############################################################
 # Translation section                                        #
 ##############################################################
-if(NOT "${CMAKE_SYSTEM_NAME}" STREQUAL "Android")
+# creedfish-fair: the sealed build (CREEDFISH_GLUE_LIB) has no Qt tools and needs no translations.
+if(NOT "${CMAKE_SYSTEM_NAME}" STREQUAL "Android" AND NOT CREEDFISH_GLUE_LIB)
     # translation target isn't supported by qt 6 for android right now
     # create translation here :)
     set(LUPDATE_OPTIONS "-I ${CMAKE_CURRENT_SOURCE_DIR}")

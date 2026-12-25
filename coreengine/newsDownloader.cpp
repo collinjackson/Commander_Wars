@@ -11,6 +11,11 @@ NewsDownloader::NewsDownloader(QObject *parent)
 
 void NewsDownloader::startDownloadNews()
 {
+    // creedfish-fair: the sealed bot never opens a network connection (its sandbox has none).
+    if (Settings::sealedNoWrites())
+    {
+        return;
+    }
     if (!Settings::getInstance()->getNewsDownloaded())
     {
         auto url = Settings::getInstance()->getNewsUrl();

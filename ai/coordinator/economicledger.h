@@ -120,6 +120,9 @@ namespace Coordinator
     class ReplacementCostPolicy final : public CapitalPolicy
     {
     public:
+        // creedfish-fair: a user-provided (empty) destructor, so GCC 12 (Debian 12, the sealed build) accepts
+        // `inline constexpr ReplacementCostPolicy` in bundlevaluation.h. Same behavior as the default.
+        constexpr ~ReplacementCostPolicy() override {}
         constexpr MilliFunds bookValue(MilliFunds replacementCost, std::int64_t hpSteps) const override
         {
             return divideRoundHalfAwayFromZero128(

@@ -46,7 +46,7 @@ namespace Coordinator
         std::int64_t unifiedDynamicWorkBudget(std::size_t, std::size_t,
                                               std::int64_t, std::int64_t allowance)
         {
-            return std::max(std::max<std::int64_t>(allowance, 0), UNIFIED_FULL_SEARCH_WORK_BUDGET);
+            return std::max(std::max<std::int64_t>(allowance, 0), UNIFIED_FULL_SEARCH_WORK_BUDGET());
         }
 
         bool publish(const MasterPlanHandoff & handoff, const ReplyPassEvaluation & replay, int changed,
