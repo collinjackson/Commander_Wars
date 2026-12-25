@@ -160,6 +160,17 @@ It should print `d4c954c093a1221b8239b92c7fd3e60170492e70d6c7a608a917418b6d31a24
 Creedfish's verified bundle (libaw-arena bots.json, commitment `sha256:355692e8…`), built from commit
 `2ca9cae0`, the commit its registry entry names. Later commits on this branch change only this file.
 
+The commitment in the registry is SHA-256(`awbw-cs-commit-v1` ‖ salt ‖ SHA-256(binary) ‖ SHA-256(env
+file)) (libaw-arena `sealed/transcript`). For Creedfish only, both are published, so anyone can match
+the rebuilt binary to it:
+
+- salt: `edd9aecf6cd5de06212b3d7a0c5c1275ee9f4dee3c1d79b822af7c3d76f4f20d`
+- SHA-256 of the env file (the four settings listed above): `d21166aa1e1ca3b506979a0b4f77e0a2b3ad1a4498549f0c4b96581521ebeaf1`
+
+With the binary built as above, this prints `355692e8eb10cfa1b16de793990c0cf081e47e57964c66ac1a6064e7ecc696b7`:
+
+    python3 -c 'import hashlib; h=lambda b: hashlib.sha256(b).digest(); print(hashlib.sha256(b"awbw-cs-commit-v1" + bytes.fromhex("edd9aecf6cd5de06212b3d7a0c5c1275ee9f4dee3c1d79b822af7c3d76f4f20d") + h(open("out/creedfish","rb").read()) + bytes.fromhex("d21166aa1e1ca3b506979a0b4f77e0a2b3ad1a4498549f0c4b96581521ebeaf1")).hexdigest())'
+
 The stages:
 
 - **qt**: Debian 12 pinned by digest, packages from a dated snapshot.debian.org, Qt 6.8.3 (qtbase,
