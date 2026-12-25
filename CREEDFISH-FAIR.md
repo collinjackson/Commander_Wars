@@ -113,7 +113,7 @@ seats, 90 s backstop on throughout):
 
 | Variant | Head to head vs A (same 10 starts) | Backstop fired |
 |---|---|---|
-| A: scale 0.1, horizon 8 | A against itself: 6-3 for the same seat role | 1.7% of plans |
+| A: scale 0.1, horizon 8 | A against itself: 4-6 | 1.7% of plans |
 | B: scale 0.4 | 2-8 | 3.3% |
 | C: scale 1.0 | 2-8 (7 of 10 games move for move the same as B) | 3.9% |
 | D: horizon 10 | 2-8 | 2.4% |
@@ -123,9 +123,10 @@ Against two other bots (6 games each), B and C did no better than A.
 
 - Above scale 0.4 the extra work is not used: the movement and attack search converges first, so B
   and C played the same games. Production does take more work, and the backstop cuts it.
-- The same-start head-to-heads show no variant beating A, but they are not evidence that A is
-  better: A against itself split the same lopsided way by seat. Ten paired games resolve only
-  differences of about 30 points of win rate.
+- No variant beat A. Pooled, the variants won 9 of 40 games against it, while A against itself
+  split 4-6. B and C played mostly the same games, so those 40 games are not independent, and ten
+  paired games resolve only differences of about 30 points of win rate. There is no sign that more
+  work helps, and some sign that it hurts.
 - So the `stdio` defaults stay at scale 0.1 and horizon 8, the cheapest setting measured.
 
 ## 6. Sealed build (`commander_wars stdio`, `sealed/`)
